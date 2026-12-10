@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Job Bot · Personal dashboard</title>
+<link rel="stylesheet" href="ui.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="top shell"><div class="brand"><span class="mark" aria-hidden="true">↗</span>Job Bot</div><span class="local"><i></i> Profile stays on this device</span></header>
+<main class="shell">
+<section class="intro"><h1>Your job shortlist</h1><p id="feed" role="status">Loading employer listings…</p><div class="actions"><button class="primary" id="refresh">Refresh jobs</button><button id="export">Export tracker CSV</button></div></section>
+<p id="notice" role="status"></p>
+<nav aria-label="Workspace"><button data-tab="jobs" aria-current="page">Jobs</button><button data-tab="tracker">Tracker</button><button data-tab="profile">Profile</button></nav>
+<section class="pane" id="jobs"><div class="metrics" id="metrics"></div><div class="section-title"><h2>Matched openings</h2></div><div id="list"></div></section>
+<section class="pane" id="tracker" hidden><div class="section-title"><h2>Application tracker</h2></div><div id="history"></div></section>
+<section class="pane" id="profile" hidden>
+<form id="settings">
+<h2>Search and resume profile</h2>
+<label>Import your saved Job Bot profile<input id="import" type="file" accept=".json"></label>
+<div class="grid">
+<label>Name<input name="name" autocomplete="name"></label>
+<label>Email for your resume<input name="email" type="email" autocomplete="email"></label>
+<label>Phone<input name="phone" type="tel" autocomplete="tel"></label>
+<label>Resume headline<input name="headline"></label>
+</div>
+<label>Target locations, comma separated<input name="search_locations" required></label>
+<label>Target roles, comma separated<textarea name="search_roles" rows="3" required></textarea></label>
+<label>Skills, comma separated<textarea name="skills" rows="3"></textarea></label>
+<label>Experience and education<textarea name="facts" rows="10" placeholder="Paste verified experience. Start experience bullets with a hyphen."></textarea></label>
+<button class="primary" type="submit">Save profile</button>
+</form></section></main></body></html>
