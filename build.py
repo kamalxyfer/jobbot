@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -19,8 +20,14 @@ Ashby:Commure:Commure
 Greenhouse:onarchipelago:Archipelago Analytics"""
 out = Path('dist')
 out.mkdir(exist_ok=True)
-for name in ('index.html', 'ui.css', 'app.js', 'matching.js'):
-    shutil.copyfile(name, out / name)
+index = Path('index.html').read_text(encoding='utf-8')
+for name in ('ui.css', 'app.js', 'matching.js'):
+    source = Path(name)
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()[:12]
+    asset = f'{source.stem}-{digest}{source.suffix}'
+    shutil.copyfile(source, out / asset)
+    index = index.replace(f'"{name}"', f'"{asset}"')
+(out / 'index.html').write_text(index, encoding='utf-8')
 jobs, errors = search(parse_boards(BOARDS))
 for job in jobs:
     job['description'] = job['description'][:6500]
