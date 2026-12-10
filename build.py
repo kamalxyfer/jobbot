@@ -8,6 +8,9 @@ from feeds import parse_boards, search
 BOARDS = """Greenhouse:zinnia:Zinnia
 Greenhouse:inizio:Inizio
 Lever:paytm:Paytm
+Lever:paytmpayments:Paytm Payments Services
+Ashby:Ontic:Ontic
+Ashby:better-mortgage:Better Mortgage
 Ashby:humanarchive:Human Archive
 Greenhouse:quantiq:Quantiq
 Lever:thinkahead:AHEAD
@@ -16,7 +19,7 @@ Ashby:Commure:Commure
 Greenhouse:onarchipelago:Archipelago Analytics"""
 out = Path('dist')
 out.mkdir(exist_ok=True)
-for name in ('index.html', 'ui.css', 'app.js'):
+for name in ('index.html', 'ui.css', 'app.js', 'matching.js'):
     shutil.copyfile(name, out / name)
 jobs, errors = search(parse_boards(BOARDS))
 for job in jobs:

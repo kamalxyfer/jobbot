@@ -1,16 +1,18 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const defaults = {
-  name: '', email: '', phone: '', headline: '', skills: '', facts: '',
+  name: '', email: '', phone: '', headline: '', facts: '',
+  skills: 'RPA, Orchestrator, workflow automation, Salesforce, SAP, Excel, SLA, case management, IP renewals',
+  min_lpa: 8, max_lpa: 20, years_experience: 3, include_managers: true,
   search_locations: 'Noida, Gurugram, Gurgaon',
-  search_roles: 'intellectual property, patent renewal, IP analyst, operations analyst, business operations, process analyst, automation, case management',
+  search_roles: 'workflow automation, process automation, AI automation, RPA, operations analyst, operations associate, senior associate, process excellence, process improvement, IP renewals, case management',
 };
 const storageKey = 'personal-jobbot-v1';
 let state = {profile: {...defaults}, tracker: []};
 let snapshot = {jobs: [], errors: [], checked_at: ''};
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-  if (saved?.profile && Array.isArray(saved.tracker)) state = saved;
+  if (saved?.profile && Array.isArray(saved.tracker)) state = {...saved, profile: {...defaults,...saved.profile}};
 } catch { /* A new profile can still be created. */ }
 const statusList = ['Saved', 'Applied', 'Interview', 'Rejected', 'Offer', 'Skipped'];
 const notice = (message, bad = false) => {
@@ -46,14 +48,6 @@ function has(text, term) {
   const safe = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\s-]+/g, '[\\s-]+');
   return new RegExp('(?:^|[^a-z0-9])' + safe + 's?(?:$|[^a-z0-9])', 'i').test(text);
 }
-function score(job) {
-  const p = state.profile;
-  if (!terms(p.search_locations).some(place => has(job.location, place))) return 0;
-  const roles = terms(p.search_roles).filter(term => has(job.title, term));
-  const skills = terms(p.skills).filter(term => has(job.title + ' ' + job.description, term));
-  if (!roles.length && !(skills.length >= 2 && /analyst|automation|operations|associate|renewal/i.test(job.title))) return 0;
-  return Math.min(98, 42 + roles.length * 22 + skills.length * 6);
-}
 function https(value) {
   try {
     const url = new URL(value);
@@ -76,15 +70,21 @@ function isFresh() {
   return Date.now() - Date.parse(snapshot.checked_at) < 33 * 3600 * 1000;
 }
 function render() {
-  const matches = isFresh() ? snapshot.jobs.map(job => ({job, score: score(job)})).filter(row => row.score)
+  const matches = isFresh() ? snapshot.jobs.map(job => evaluateJob(job,state.profile)).filter(Boolean)
     .sort((a,b)=>b.score-a.score || (b.job.published || '').localeCompare(a.job.published || '')) : [];
-  const metrics = [[snapshot.jobs.length, 'Listings checked'], [matches.length, 'Matched'], [state.tracker.length, 'Tracked'],
+  const salaryMatched=matches.filter(row=>row.salary);
+  const unknown=matches.filter(row=>!row.salary);
+  const metrics = [[salaryMatched.length, 'Posted pay matches'], [unknown.length, 'Pay undisclosed'], [state.tracker.length, 'Tracked'],
     [state.tracker.filter(x => x.applied).length, 'Applied']];
   $('metrics').replaceChildren(...metrics.map(([value,label]) => {
     const card = el('div','','metric'); card.append(el('strong',String(value)),el('span',label)); return card;
   }));
-  $('list').replaceChildren(...(matches.length ? matches.slice(0,10).map(({job,score})=>jobCard(job,score)) :
-    [el('p','No fresh openings match your current profile. Check the board update and adjust role or location keywords.','empty')]));
+  $('salaryHeading').textContent = `Jobs with posted pay in ₹${state.profile.min_lpa}–${state.profile.max_lpa} LPA`;
+  $('list').replaceChildren(...(salaryMatched.length ? salaryMatched.slice(0,10).map(jobCard) :
+    [el('p','No matching openings with posted pay in your range on this scan.','empty')]));
+  $('unknownSummary').textContent = `Relevant roles with salary undisclosed (${unknown.length})`;
+  $('undisclosed').hidden = !unknown.length;
+  $('unknownList').replaceChildren(...unknown.slice(0,10).map(jobCard));
   $('history').replaceChildren(...(state.tracker.length ? [...state.tracker].reverse().map(trackCard) :
     [el('p','Save an opening to start tracking it.','empty')]));
 }
@@ -144,8 +144,12 @@ function externalLink(url,label) {
   link.rel = 'noopener noreferrer';
   return link;
 }
-function jobCard(job, rank) {
-  const card = header(job,`Match ${rank}/100`);
+function jobCard(match) {
+  const {job,score,level,minYears,responsibilities,resumeSkills}=match;
+  const experience = minYears===null ? 'Years not specified' : `${minYears}+ years requested`;
+  const card = header(job,`${level} · Match ${score}/100 · ${experience}`);
+  card.append(el('p',payText(match),'pay'));
+  card.append(el('p',[...new Set([...responsibilities,...resumeSkills])].slice(0,7).join(' · '),'meta'));
   const actions = el('div','','actions');
   const open = button('Check & open portal', () => verify(job,card,open));
   actions.append(open,button('Save to tracker',()=>{if(add(job)){render();notice('Added to the tracker.');}}),
@@ -241,12 +245,20 @@ function show(id) {
   document.querySelectorAll('[data-tab]').forEach(node=>node.dataset.tab===id ? node.setAttribute('aria-current','page') : node.removeAttribute('aria-current'));
 }
 function fill(profile) {
-  for(const key in defaults) $('settings').elements.namedItem(key).value = profile[key] || '';
+  for(const key in defaults) {
+    const input = $('settings').elements.namedItem(key);
+    if (input.type==='checkbox') input.checked=Boolean(profile[key]);
+    else input.value=profile[key]??'';
+  }
 }
 document.querySelectorAll('[data-tab]').forEach(node=>node.onclick=()=>show(node.dataset.tab));
 $('settings').onsubmit = event => {
   event.preventDefault();
-  if (save({...state,profile:Object.fromEntries(new FormData(event.currentTarget))})) { render(); notice('Profile saved on this device.'); show('jobs'); }
+  const draft=Object.fromEntries(new FormData(event.currentTarget));
+  for(const key of ['min_lpa','max_lpa','years_experience']) draft[key]=Number(draft[key]);
+  draft.include_managers=event.currentTarget.elements.include_managers.checked;
+  if (draft.min_lpa>draft.max_lpa) { notice('Minimum salary must be at or below maximum salary.',true); return; }
+  if (save({...state,profile:draft})) { render(); notice('Profile saved on this device.'); show('jobs'); }
 };
 $('import').onchange = async event => {
   try {
@@ -255,7 +267,8 @@ $('import').onchange = async event => {
     if(file.size>100000) throw Error('Profile file is too large.');
     const incoming=JSON.parse(await file.text());
     if(!incoming || typeof incoming.facts!=='string') throw Error('Choose a Job Bot profile JSON.');
-    const fields=Object.fromEntries(Object.keys(defaults).map(key=>[key,typeof incoming[key]==='string'?incoming[key]:defaults[key]]));
+    const fields={...state.profile};
+    for (const key of Object.keys(defaults)) if (typeof incoming[key]===typeof defaults[key]) fields[key]=incoming[key];
     fill(fields);
     notice('Profile imported. Review it and press Save profile.');
   } catch(error) { notice(error.message,true); }

@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Job Bot · Personal dashboard</title>
 <link rel="stylesheet" href="ui.css">
+<script defer src="matching.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -14,7 +15,8 @@
 <section class="intro"><h1>Your job shortlist</h1><p id="feed" role="status">Loading employer listings…</p><div class="actions"><button class="primary" id="refresh">Refresh jobs</button><button id="export">Export tracker CSV</button></div></section>
 <p id="notice" role="status"></p>
 <nav aria-label="Workspace"><button data-tab="jobs" aria-current="page">Jobs</button><button data-tab="tracker">Tracker</button><button data-tab="profile">Profile</button></nav>
-<section class="pane" id="jobs"><div class="metrics" id="metrics"></div><div class="section-title"><h2>Matched openings</h2></div><div id="list"></div></section>
+<section class="pane" id="jobs"><div class="metrics" id="metrics"></div><div class="section-title"><h2 id="salaryHeading">Jobs with posted pay</h2></div><div id="list"></div>
+<details id="undisclosed"><summary id="unknownSummary">Relevant roles with salary undisclosed</summary><p class="help">Confirm compensation with the recruiter before applying.</p><div id="unknownList"></div></details></section>
 <section class="pane" id="tracker" hidden><div class="section-title"><h2>Application tracker</h2></div><div id="history"></div></section>
 <section class="pane" id="profile" hidden>
 <form id="settings">
@@ -27,6 +29,12 @@
 <label>Resume headline<input name="headline"></label>
 </div>
 <label>Target locations, comma separated<input name="search_locations" required></label>
+<div class="grid">
+<label>Minimum annual package (LPA)<input name="min_lpa" type="number" min="1" max="100" step="0.5" required></label>
+<label>Maximum annual package (LPA)<input name="max_lpa" type="number" min="1" max="100" step="0.5" required></label>
+<label>Relevant experience (years)<input name="years_experience" type="number" min="0" max="25" step="0.5" required></label>
+<label class="check"><input name="include_managers" type="checkbox"> Include Manager / Lead roles that fit</label>
+</div>
 <label>Target roles, comma separated<textarea name="search_roles" rows="3" required></textarea></label>
 <label>Skills, comma separated<textarea name="skills" rows="3"></textarea></label>
 <label>Experience and education<textarea name="facts" rows="10" placeholder="Paste verified experience. Start experience bullets with a hyphen."></textarea></label>

@@ -56,7 +56,7 @@ ENDPOINTS = {
     'greenhouse': 'https://boards-api.greenhouse.io/v1/boards/{}/jobs?content=true',
     'lever': 'https://api.lever.co/v0/postings/{}?mode=json',
     'lever-eu': 'https://api.eu.lever.co/v0/postings/{}?mode=json',
-    'ashby': 'https://api.ashbyhq.com/posting-api/job-board/{}',
+    'ashby': 'https://api.ashbyhq.com/posting-api/job-board/{}?includeCompensation=true',
 }
 
 
@@ -100,6 +100,23 @@ def get_board(board, fetch=request_json):
                     ', '.join(filter(None, [j.get('location'), *[x.get('location') for x in (j.get('secondaryLocations') or [])]])),
                     j.get('descriptionPlain') or plain(j.get('descriptionHtml')), j.get('applyUrl') or j.get('jobUrl'),
                     j.get('publishedAt'), (j.get('workplaceType') or '').lower() == 'remote' or (not j.get('workplaceType') and j.get('isRemote', False))) for j in data['jobs'] if j.get('isListed', True))
+    pay_by_id = {}
+    if source == 'ashby':
+        for posting in data['jobs']:
+            values = []
+            for tier in (posting.get('compensation') or {}).get('compensationTiers') or []:
+                for component in tier.get('components') or []:
+                    if str(component.get('currencyCode', '')).upper() != 'INR':
+                        continue
+                    if str(component.get('interval', '')).lower() not in {'year', 'yearly', 'annual', 'annually'}:
+                        continue
+                    if str(component.get('compensationType', '')).lower() not in {'salary', 'base salary', 'base', 'basesalary'}:
+                        continue
+                    low, high = component.get('minValue'), component.get('maxValue')
+                    if isinstance(low, (int, float)) and isinstance(high, (int, float)) and 0 < low <= high:
+                        values.append((low / 100000, high / 100000))
+            if len(values) == 1:
+                pay_by_id[posting['jobUrl'].rstrip('/').split('/')[-1]] = values[0]
     jobs = []
     for ident, title, location, desc, url, published, remote in entries:
         try:
@@ -108,7 +125,7 @@ def get_board(board, fetch=request_json):
             continue
         jobs.append(dict(key=f'{source}:{slug}:{ident}', source=source, company=company,
                          title=title, location=location or '', description=(desc or '')[:24000],
-                         url=url, published=published or '', remote=bool(remote)))
+                         url=url, published=published or '', remote=bool(remote), pay=pay_by_id.get(str(ident))))
     return jobs
 
 
