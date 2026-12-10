@@ -3,16 +3,24 @@ const $ = id => document.getElementById(id);
 const defaults = {
   name: '', email: '', phone: '', headline: '', facts: '',
   skills: 'RPA, Orchestrator, workflow automation, Salesforce, SAP, Excel, SLA, case management, IP renewals',
-  min_lpa: 8, max_lpa: 20, years_experience: 3, include_managers: true,
+  min_lpa: 4, max_lpa: 20, years_experience: 3, include_managers: true,
   search_locations: 'Noida, Gurugram, Gurgaon',
   search_roles: 'workflow automation, process automation, AI automation, RPA, operations analyst, operations associate, senior associate, process excellence, process improvement, IP renewals, case management',
 };
 const storageKey = 'personal-jobbot-v1';
-let state = {profile: {...defaults}, tracker: []};
+const salaryBands = [[4,6],[6,7],[7,8],[8,12],[12,15],[15,20]];
+let selectedBand = -1;
+let state = {profile: {...defaults}, tracker: [], salaryBandsVersion: 1};
 let snapshot = {jobs: [], errors: [], checked_at: ''};
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-  if (saved?.profile && Array.isArray(saved.tracker)) state = {...saved, profile: {...defaults,...saved.profile}};
+  if (saved?.profile && Array.isArray(saved.tracker)) {
+    const profile = {...defaults,...saved.profile};
+    if (!saved.salaryBandsVersion && Number(profile.min_lpa) === 8 && Number(profile.max_lpa) === 20) {
+      profile.min_lpa = defaults.min_lpa;
+    }
+    state = {...saved, profile, salaryBandsVersion: 1};
+  }
 } catch { /* A new profile can still be created. */ }
 const statusList = ['Saved', 'Applied', 'Interview', 'Rejected', 'Offer', 'Skipped'];
 const notice = (message, bad = false) => {
@@ -69,6 +77,25 @@ function change(key, values) {
 function isFresh() {
   return Date.now() - Date.parse(snapshot.checked_at) < 33 * 3600 * 1000;
 }
+function bandLabel(band) {
+  return `₹${band[0]}–${band[1]} LPA`;
+}
+function fitsBand([low, high], [min, max]) {
+  if (low === high) return low >= min && (low < max || max === salaryBands.at(-1)[1] && low === max);
+  return high > min && low < max;
+}
+const salaryFilters = el('div', '', 'actions');
+salaryFilters.setAttribute('role', 'group');
+salaryFilters.setAttribute('aria-label', 'Salary bands');
+$('salaryHeading').parentElement.after(salaryFilters);
+const bandButtons = [null,...salaryBands].map((band,index) => {
+  const choice = button(band ? bandLabel(band) : 'All bands', () => {
+    selectedBand = index - 1;
+    render();
+  });
+  salaryFilters.append(choice);
+  return choice;
+});
 function render() {
   const matches = isFresh() ? snapshot.jobs.map(job => evaluateJob(job,state.profile)).filter(Boolean)
     .sort((a,b)=>b.score-a.score || (b.job.published || '').localeCompare(a.job.published || '')) : [];
@@ -79,9 +106,20 @@ function render() {
   $('metrics').replaceChildren(...metrics.map(([value,label]) => {
     const card = el('div','','metric'); card.append(el('strong',String(value)),el('span',label)); return card;
   }));
-  $('salaryHeading').textContent = `Jobs with posted pay in ₹${state.profile.min_lpa}–${state.profile.max_lpa} LPA`;
-  $('list').replaceChildren(...(salaryMatched.length ? salaryMatched.slice(0,10).map(jobCard) :
-    [el('p','No matching openings with posted pay in your range on this scan.','empty')]));
+  const activeBand = salaryBands[selectedBand];
+  const visible = activeBand ? salaryMatched.filter(row => fitsBand(row.salary, activeBand)) : salaryMatched;
+  bandButtons.forEach((control,index) => {
+    const band = salaryBands[index - 1];
+    const count = band ? salaryMatched.filter(row => fitsBand(row.salary,band)).length : salaryMatched.length;
+    control.textContent = `${band ? bandLabel(band) : 'All bands'} (${count})`;
+    const active = index === selectedBand + 1;
+    control.setAttribute('aria-pressed', String(active));
+    control.classList.toggle('primary',active);
+  });
+  $('salaryHeading').textContent = `Jobs with posted pay in ${activeBand ? bandLabel(activeBand) :
+    bandLabel([state.profile.min_lpa,state.profile.max_lpa])}`;
+  $('list').replaceChildren(...(visible.length ? visible.slice(0,10).map(jobCard) :
+    [el('p','No matching openings with posted pay in this band on the latest scan.','empty')]));
   $('unknownSummary').textContent = `Relevant roles with salary undisclosed (${unknown.length})`;
   $('undisclosed').hidden = !unknown.length;
   $('unknownList').replaceChildren(...unknown.slice(0,10).map(jobCard));
@@ -258,7 +296,7 @@ $('settings').onsubmit = event => {
   for(const key of ['min_lpa','max_lpa','years_experience']) draft[key]=Number(draft[key]);
   draft.include_managers=event.currentTarget.elements.include_managers.checked;
   if (draft.min_lpa>draft.max_lpa) { notice('Minimum salary must be at or below maximum salary.',true); return; }
-  if (save({...state,profile:draft})) { render(); notice('Profile saved on this device.'); show('jobs'); }
+  if (save({...state,profile:draft})) { selectedBand = -1; render(); notice('Profile saved on this device.'); show('jobs'); }
 };
 $('import').onchange = async event => {
   try {
